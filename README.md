@@ -1,106 +1,119 @@
-🏋️‍♂️ FormFit – AI Fitness Trainer
 
-FormFit is a full-stack AI-powered fitness trainer that generates personalized workout plans, analyzes exercise form in real time using MediaPipe, and provides detailed fitness dashboards.
+---
 
-This repo contains:
+# 🏋️‍♂️ FormFit – AI Fitness Trainer
 
-apps/
- ├── api   → Node.js Backend
- └── web   → Next.js Frontend
+FormFit is a full-stack AI-powered fitness application that generates personalized workout plans, analyzes exercise form in real time, and provides a modern dashboard for user fitness tracking.
 
-🚀 Features
+---
 
-🤖 AI-generated workout plans (Gemini API)
+## 🚀 Features
 
-🎥 Real-time form corrections using MediaPipe
+* 🤖 AI-generated workout plans (Gemini API)
+* 🎥 Real-time exercise form feedback using MediaPipe
+* 🔌 WebSocket-based live tracking
+* 🔐 Secure JWT authentication
+* 📊 Dashboard with charts and fitness analytics
+* 🎨 Responsive UI built with Tailwind CSS
 
-📊 Fitness dashboard with charts & analytics
+---
 
-🔐 JWT authentication (login/register)
+## 🧰 Tech Stack
 
-🔌 WebSocket live exercise tracking
+* **React** – UI components and frontend logic
+* **JavaScript (ES6+)** – Primary language
+* **Node.js** – Backend runtime
+* **Express.js** – Server framework
+* **MongoDB + Mongoose** – Database & modeling
+* **MediaPipe** – Real-time pose detection
+* **OpenCV.js** – Video/image processing
+* **Chart.js** – Visual analytics
+* **Socket.IO** – Real-time communication
 
-🎨 Modern, responsive UI with Tailwind CSS
+---
 
-🏗️ Tech Stack
-Frontend
-
-Next.js 14
-
-React 18
-
-Tailwind CSS
-
-Chart.js
-
-Axios
-
-Socket.IO Client
-
-MediaPipe Vision
-
-Backend
-
-Node.js
-
-Express.js
-
-MongoDB + Mongoose
-
-Socket.IO
-
-JWT Auth
-
-dotenv
-
-bcryptjs
-
-⚙️ Installation
+## 🛠️ Installation
 
 Clone the repo:
 
+```bash
 git clone https://github.com/Nandishreddy2903/FormFit.git
 cd FormFit
+```
 
-🛠️ Backend Setup (apps/api)
+---
+
+# ⚙️ Backend Setup (`apps/api`)
+
+```bash
 cd apps/api
 npm install
+```
 
+Create a `.env` file:
 
-Create .env:
-
-MONGO_URI=<your_mongodb_url>
-JWT_SECRET=<your_secret>
+```
+MONGO_URI=mongodb://localhost:27017/formfit
+JWT_SECRET=your_secret_key
 PORT=4000
-GEMINI_API_KEY=<your_gemini_key>
+```
 
+Start backend:
 
-Start the backend:
-
+```bash
 npm start
+```
 
+Backend URL: `http://localhost:4000`
 
-Runs on: http://localhost:4000
+---
 
-🌐 Frontend Setup (apps/web)
+# 🌐 Frontend Setup (`apps/web`)
+
+```bash
 cd apps/web
 npm install
+```
 
+Create `.env.local`:
 
-Create .env.local:
-
+```
 NEXT_PUBLIC_API_BASE_URL=http://localhost:4000
 NEXT_PUBLIC_SOCKET_URL=http://localhost:4000
+```
 
+Start frontend:
 
-Run the frontend:
-
+```bash
 npm run dev
+```
 
+Frontend URL: `http://localhost:3000`
 
-Runs on: http://localhost:3000
+---
 
+## 📂 Project Structure
 
-📜 License
+```
+FormFit/
+ └── apps/
+      ├── api/
+      │    ├── src/
+      │    ├── models/
+      │    ├── websocket/
+      │    ├── utils/
+      │    ├── app.js
+      │    └── index.js
+      └── web/
+           ├── app/
+           ├── components/
+           ├── hooks/
+           ├── lib/
+           └── styles/
+```
+# 📜 License
 
 MIT © 2025
+
+---
+
