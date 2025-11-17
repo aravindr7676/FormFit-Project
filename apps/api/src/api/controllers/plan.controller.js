@@ -64,44 +64,79 @@ async function callGemini({ apiKey, model = 'gemini-2.5-flash', prompt }) {
 
   console.log('Making Gemini API call with model:', model);
 
-  const resText = await new Promise((resolve, reject) => {
-    const req = https.request(options, (res) => {
-      let data = '';
-      res.on('data', (chunk) => { data += chunk; });
-      res.on('end', () => { resolve(data); });
-    });
-    req.on('error', (error) => {
-      console.error('Gemini API request error:', error.message);
-      reject(error);
-    });
-    req.write(body);
-    req.end();
-  });
+  const maxRetries = 3;
+  let lastError;
 
-  let parsed;
-  try {
-    parsed = JSON.parse(resText);
-    console.log('Gemini API response status:', parsed.candidates ? 'Success' : 'Error');
-  } catch (parseError) {
-    console.error('Failed to parse Gemini response as JSON:', parseError.message);
-    throw new Error(`Invalid JSON response from provider: ${resText.substring(0, 200)}`);
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const resText = await new Promise((resolve, reject) => {
+        const req = https.request(options, (res) => {
+          let data = '';
+          res.on('data', (chunk) => { data += chunk; });
+          res.on('end', () => { resolve(data); });
+        });
+        req.on('error', (error) => {
+          console.error('Gemini API request error:', error.message);
+          reject(error);
+        });
+        req.write(body);
+        req.end();
+      });
+
+      let parsed;
+      try {
+        parsed = JSON.parse(resText);
+        console.log('Gemini API response status:', parsed.candidates ? 'Success' : 'Error');
+      } catch (parseError) {
+        console.error('Failed to parse Gemini response as JSON:', parseError.message);
+        throw new Error(`Invalid JSON response from provider: ${resText.substring(0, 200)}`);
+      }
+
+      // Check for API errors in the response
+      if (parsed.error) {
+        const errorMessage = parsed.error.message || 'Unknown error';
+        console.error('Gemini API returned error:', errorMessage);
+
+        // Check if it's a retryable error (overloaded or rate limit)
+        if (errorMessage.toLowerCase().includes('overloaded') ||
+            errorMessage.toLowerCase().includes('rate limit') ||
+            errorMessage.toLowerCase().includes('quota')) {
+          if (attempt < maxRetries) {
+            const delay = Math.pow(2, attempt) * 1000; // Exponential backoff: 1s, 2s, 4s
+            console.log(`Retrying Gemini API call in ${delay}ms (attempt ${attempt + 1}/${maxRetries})`);
+            await new Promise(resolve => setTimeout(resolve, delay));
+            lastError = new Error(`Gemini API error: ${errorMessage}`);
+            continue;
+          }
+        }
+
+        throw new Error(`Gemini API error: ${errorMessage}`);
+      }
+
+      const text = parsed?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      console.log('Extracted text length:', text.length);
+
+      if (!text || text.trim() === '') {
+        console.error('Empty text extracted from response. Full parsed response:', JSON.stringify(parsed, null, 2));
+        throw new Error('Provider returned empty response');
+      }
+
+      return { raw: parsed, text };
+    } catch (error) {
+      lastError = error;
+      if (attempt < maxRetries && (error.message.toLowerCase().includes('overloaded') ||
+                                    error.message.toLowerCase().includes('rate limit') ||
+                                    error.message.toLowerCase().includes('quota'))) {
+        const delay = Math.pow(2, attempt) * 1000;
+        console.log(`Retrying due to error in ${delay}ms (attempt ${attempt + 1}/${maxRetries})`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+      } else {
+        break;
+      }
+    }
   }
 
-  // Check for API errors in the response
-  if (parsed.error) {
-    console.error('Gemini API returned error:', parsed.error.message);
-    throw new Error(`Gemini API error: ${parsed.error.message || 'Unknown error'}`);
-  }
-
-  const text = parsed?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  console.log('Extracted text length:', text.length);
-
-  if (!text || text.trim() === '') {
-    console.error('Empty text extracted from response. Full parsed response:', JSON.stringify(parsed, null, 2));
-    throw new Error('Provider returned empty response');
-  }
-
-  return { raw: parsed, text };
+  throw lastError;
 }
 
 function tryExtractJson(text) {
