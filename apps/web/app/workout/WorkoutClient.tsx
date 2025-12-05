@@ -2,10 +2,21 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
-import { Dumbbell, Play, Square, Camera, Sparkles, Activity, Volume2, VolumeX, CheckCircle2, ChevronRight, Maximize2, Minimize2 } from "lucide-react";
+import {
+  Dumbbell,
+  Play,
+  Square,
+  Camera,
+  Sparkles,
+  Activity,
+  Volume2,
+  VolumeX,
+  CheckCircle2,
+  ChevronRight,
+  Maximize2,
+  Minimize2,
+} from "lucide-react";
 import useAuth from "@/hooks/useAuth";
 import { getSocket, disconnectSocket } from "@/lib/socket";
 import Card from "@/components/ui/Card";
@@ -13,6 +24,7 @@ import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import api from "@/lib/apiClient";
 // MediaPipe Tasks Vision will be dynamically imported when starting session
+
 
 const fade = (d = 0) => ({
   initial: { opacity: 0, y: 10 },
