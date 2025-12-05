@@ -98,10 +98,14 @@ useEffect(() => { mutedRef.current = muted; }, [muted]);
   const [dumbbellWeight, setDumbbellWeight] = useState(''); // weight in kg for Bicep Curl and Shoulder Press
 
   // Helper functions
-  const calculateCalories = (weightKg, reps) => {
-    if (!weightKg || !reps) return 0;
-    return Math.round(parseFloat(weightKg*2) * reps * 0.1);
-  };
+  const calculateCalories = (weightKg: number | string, reps: number) => {
+  const w =
+    typeof weightKg === "string" ? parseFloat(weightKg || "0") : weightKg;
+  if (!w || !reps) return 0;
+  // simple estimate: 0.2 * weight(kg) * reps
+  return Math.round(w * 2 * reps * 0.1);
+};
+
 
   const isDumbbellExercise = (exerciseName) => {
     const name = (exerciseName || '').toLowerCase();
