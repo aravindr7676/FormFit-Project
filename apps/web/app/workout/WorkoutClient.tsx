@@ -468,13 +468,14 @@ useEffect(() => {
       if (video.readyState >= 2) {
         // HAVE_CURRENT_DATA
       } else {
-        await new Promise((resolve) => {
-          const onCanPlay = () => {
-            video.removeEventListener("canplay", onCanPlay);
-            resolve();
-          };
-          video.addEventListener("canplay", onCanPlay, { once: true });
-        });
+        await new Promise<void>((resolve) => {
+  const onCanPlay = () => {
+    video.removeEventListener("canplay", onCanPlay);
+    resolve(); // now OK: Promise<void>
+  };
+  video.addEventListener("canplay", onCanPlay, { once: true });
+});
+
       }
 
       await video.play();
