@@ -566,34 +566,38 @@ useEffect(() => {
       stopEverything();
     }
   }
+  type SpeakOptions = {
+  priority?: boolean;
+  category?: "pos" | "error" | "info";
+};
 
-  // Voice cue helpers - moved inside component to access muted state
-  const speakIfAllowed = (text, opts = {}) => {
-    // Always check current muted state to ensure real-time muting
-    if (mutedRef.current) {
-      console.log('Voice cues muted, skipping:', text);
-      return;
-    }
-    if (!text || typeof window === 'undefined') return;
-    const synth = window.speechSynthesis;
-    if (!synth || typeof SpeechSynthesisUtterance === 'undefined') {
-      // No TTS available; skip audio (no beeps)
-      return;
-    }
+  const speakIfAllowed = (text: string, opts: SpeakOptions = {}) => {
+  // Always check current muted state to ensure real-time muting
+  if (mutedRef.current) {
+    console.log("Voice cues muted, skipping:", text);
+    return;
+  }
+  if (!text || typeof window === "undefined") return;
+  const synth = window.speechSynthesis;
+  if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
+    // No TTS available; skip audio (no beeps)
+    return;
+  }
 
-    const now = Date.now();
-    const minGap = opts.priority ? 900 : 1500; // slightly less chatty
-    if (!opts.priority && now - lastCueAtRef.current < minGap) return;
-    if (lastCueTextRef.current === text && now - lastCueAtRef.current < 4000) return; // lighter de-dupe
+  const now = Date.now();
+  const minGap = opts.priority ? 900 : 1500; // slightly less chatty
+  if (!opts.priority && now - lastCueAtRef.current < minGap) return;
+  if (lastCueTextRef.current === text && now - lastCueAtRef.current < 4000) return; // lighter de-dupe
 
-    // Only interrupt current speech for priority cues
-    if (speakingRef.current && !opts.priority) return;
-    if (opts.priority) {
-      try {
-        synth.cancel();
-        speakingRef.current = false;
-      } catch {}
-    }
+  // Only interrupt current speech for priority cues
+  if (speakingRef.current && !opts.priority) return;
+  if (opts.priority) {
+    try {
+      synth.cancel();
+      speakingRef.current = false;
+    } catch {}
+  }
+
     const u = new SpeechSynthesisUtterance(text);
     u.lang = 'en-US';
     u.voice = voiceRef.current || null;
