@@ -409,9 +409,9 @@ useEffect(() => {
 
   if (!ready) return null;
 
-  async function startSession(opts = {}) {
-    const ensureCreate = opts.ensureCreate !== false; // default true
-    setError("");
+  async function startSession(opts: { ensureCreate?: boolean } = {}) {
+  const ensureCreate = opts.ensureCreate !== false; // default true
+  setError("");
     try {
       // If voice preference not set, default to enabled once the user interacts
       try {
