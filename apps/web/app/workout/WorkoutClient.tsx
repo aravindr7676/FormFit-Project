@@ -1016,7 +1016,7 @@ export default function WorkoutClient() {
             runningMode: "VIDEO",
             numPoses: 1,
             minPoseDetectionConfidence: 0.35,
-            minPoseTrackingConfidence: 0.35,
+            minTrackingConfidence: 0.35,
             minPosePresenceConfidence: 0.35,
           }
         );
