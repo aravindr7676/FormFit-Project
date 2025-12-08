@@ -377,7 +377,9 @@ export default function WorkoutClient() {
   useEffect(() => {
     try {
       const raw =
-        typeof window !== "undefined" ? localStorage.getItem(SESSION_KEY) : null;
+        typeof window !== "undefined"
+          ? localStorage.getItem(SESSION_KEY)
+          : null;
       if (!raw) return;
       const s = JSON.parse(raw);
       if (!s || s.status !== "in-progress") return;
@@ -386,7 +388,7 @@ export default function WorkoutClient() {
       setDayItems(s.dayItems || []);
       setCurrentIndex(s.currentIndex || 0);
       setExercise(
-        (s.dayItems?.[s.currentIndex]?.name) || s.exercise || EXERCISES[0]
+        s.dayItems?.[s.currentIndex]?.name || s.exercise || EXERCISES[0]
       );
       setSeconds(
         Math.floor((Date.now() - (s.startedAt || Date.now())) / 1000)
@@ -403,7 +405,9 @@ export default function WorkoutClient() {
     let active = true;
     (async () => {
       try {
-        const { data } = await api.get("/exercises", { params: { limit: 100 } });
+        const { data } = await api.get("/exercises", {
+          params: { limit: 100 },
+        });
         const items = Array.isArray(data?.data) ? data.data : [];
         if (!active) return;
         setExercisesList(items);
@@ -575,8 +579,7 @@ export default function WorkoutClient() {
     const rc =
       typeof payload.repCount === "number" ? payload.repCount : reps;
     const fb = (payload.feedback || "").trim();
-    const sc =
-      typeof payload.score === "number" ? payload.score : score;
+    const sc = typeof payload.score === "number" ? payload.score : score;
 
     if (rc > (prevRepRef.current || 0)) {
       prevRepRef.current = rc;
@@ -1195,7 +1198,7 @@ export default function WorkoutClient() {
             runningMode: "VIDEO",
             numPoses: 1,
             minPoseDetectionConfidence: 0.35,
-            minPoseTrackingConfidence: 0.35,
+            minTrackingConfidence: 0.35, // FIXED: Corrected property name
             minPosePresenceConfidence: 0.35,
           });
       } catch (e) {
@@ -1205,7 +1208,7 @@ export default function WorkoutClient() {
             runningMode: "VIDEO",
             numPoses: 1,
             minPoseDetectionConfidence: 0.35,
-            minPoseTrackingConfidence: 0.35,
+            minTrackingConfidence: 0.35, // FIXED: Corrected property name
             minPosePresenceConfidence: 0.35,
           });
       }
