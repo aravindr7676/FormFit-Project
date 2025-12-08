@@ -1,4 +1,5 @@
 "use client";
+
 import React from "react";
 
 type CardProps = {
@@ -9,7 +10,13 @@ type CardProps = {
   footer?: React.ReactNode;
 };
 
-export default function Card({ title, subtitle, className = "", children, footer }: CardProps) {
+export default function Card({
+  title,
+  subtitle,
+  className = "",
+  children,
+  footer,
+}: CardProps) {
   return (
     <div className={`card-glass p-5 ${className}`}>
       {(title || subtitle) && (
@@ -18,9 +25,7 @@ export default function Card({ title, subtitle, className = "", children, footer
           {subtitle && <p className="text-sm text-brand-muted">{subtitle}</p>}
         </div>
       )}
-
       {children}
-
       {footer && (
         <div className="mt-4 pt-3 border-t border-white/10">
           {footer}
