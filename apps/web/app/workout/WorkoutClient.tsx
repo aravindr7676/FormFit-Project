@@ -44,9 +44,7 @@ function warmupTTS() {
     if (typeof window === "undefined") return;
     const synth = window.speechSynthesis;
     if (!synth || typeof SpeechSynthesisUtterance === "undefined") return;
-    // Touch voices list; some browsers lazy-load voices
     const _ = synth.getVoices();
-    // Optional: enqueue a silent utterance to unlock on iOS without sound
     const u = new SpeechSynthesisUtterance("");
     u.volume = 0;
     try {
@@ -69,8 +67,10 @@ const EXERCISES = [
 // Persisted session storage key
 const SESSION_KEY = "workout_session_v1";
 
-// Track last time each cue text was spoken (for throttling)
-const cueLastByKey = new Map<string, number>();
+type SpeakOptions = {
+  priority?: boolean;
+  category?: "pos" | "error" | "info";
+};
 
 export default function WorkoutClient() {
   const searchParams = useSearchParams();
@@ -83,6 +83,7 @@ export default function WorkoutClient() {
   useEffect(() => {
     mutedRef.current = muted;
   }, [muted]);
+
   const [exercise, setExercise] = useState(EXERCISES[0]);
   const [reps, setReps] = useState(0);
   const [score, setScore] = useState(0);
@@ -101,12 +102,12 @@ export default function WorkoutClient() {
   const [completed, setCompleted] = useState(false);
   const [repsBaseline, setRepsBaseline] = useState(0); // for multi-sets counting within one exercise
   const [resumePrompt, setResumePrompt] = useState(false);
-  const [fullscreen, setFullscreen] = useState<null | "camera" | "tutorial">(
+  const [fullscreen, setFullscreen] = useState<"camera" | "tutorial" | null>(
     null
-  ); // 'camera' | 'tutorial' | null
+  );
   const [feedbackSize, setFeedbackSize] = useState<"sm" | "md" | "lg" | "xl">(
     "md"
-  ); // 'sm' | 'md' | 'lg' | 'xl'
+  );
   const [dumbbellWeight, setDumbbellWeight] = useState(""); // weight in kg for Bicep Curl and Shoulder Press
 
   // Helper functions
@@ -143,7 +144,7 @@ export default function WorkoutClient() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const rafRef = useRef<number | null>(null);
-  const vfcRef = useRef<number | null>(null); // requestVideoFrameCallback id
+  const vfcRef = useRef<any>(null); // requestVideoFrameCallback id
   const streamRef = useRef<MediaStream | null>(null);
   const startedAtRef = useRef<number | null>(null);
   const lastPoseRef = useRef<any>(null); // when model added
@@ -201,9 +202,7 @@ export default function WorkoutClient() {
         (ex) => ex.name === exerciseParam
       );
       if (matchingExercise) {
-        // Set the exercise from URL parameter, but don't clear plan state
         setExercise(matchingExercise.name);
-        // Only clear plan-related state if we're not in a plan-based workout
         if (!plan || !dayItems.length) {
           setSelectedDay(null);
           setDayItems([]);
@@ -220,6 +219,7 @@ export default function WorkoutClient() {
       if (v !== null) setMuted(v !== "true");
     } catch {}
   }, []);
+
   // Persist voice cue preference
   useEffect(() => {
     try {
@@ -247,7 +247,6 @@ export default function WorkoutClient() {
     const pick = () => {
       try {
         const voices = synth.getVoices() || [];
-        // Prefer natural, neutral voices when available
         const prefer = [
           "Google US English",
           "Samantha",
@@ -267,7 +266,6 @@ export default function WorkoutClient() {
             return;
           }
         }
-        // Fallback to first English voice
         voiceRef.current =
           voices.find((v) => (v?.lang || "").startsWith("en")) || null;
       } catch {}
@@ -301,7 +299,6 @@ export default function WorkoutClient() {
         const p = data?.plan?.planObject || null;
         setPlan(p);
         const w = p?.weeklyPlan || [];
-        // Default selected day: today if present else first
         const dayMap = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
         const today = dayMap[new Date().getDay()];
         const match = w.find((d: any) =>
@@ -329,24 +326,21 @@ export default function WorkoutClient() {
     }
     const defaultSets =
       parseInt((day.sets || "").toString().replace(/[^0-9]/g, "")) || 1;
-    // Fix reps parsing to handle ranges like "10-12" correctly
     const defaultReps = (() => {
       const text = (day.reps || "").toString();
       const numbers = text.match(/\d+/g);
       if (numbers && numbers.length > 0) {
-        // Take the last number to handle ranges like "10-12" -> 12
         const lastNum = parseInt(numbers[numbers.length - 1]);
         return lastNum > 0 && lastNum < 1000 ? lastNum : 10;
       }
       return 10;
     })();
-    const baseItems = (day.items || []).map((raw: any) =>
+    const baseItems = (day.items || []).map((raw: string) =>
       parseExerciseItem(raw, defaultSets, defaultReps)
     );
     const progressed = applySavedDayProgress(selectedDay, todayIso, baseItems);
     setDayItems(progressed.items);
     setCurrentIndex(progressed.index);
-    // Keep exercise UI in sync with first item for correct examples/labels
     if (progressed.items && progressed.items.length && !runningRef.current) {
       setExercise(
         progressed.items[progressed.index]?.name || progressed.items[0].name
@@ -358,7 +352,6 @@ export default function WorkoutClient() {
   useEffect(() => {
     if (!running && dayItems && dayItems[currentIndex]) {
       setExercise(dayItems[currentIndex].name);
-      // Provide contextual feedback for duration/manual items
       if (dayItems[currentIndex].manual || dayItems[currentIndex].isDuration) {
         setFeedback(buildCardioFeedback(dayItems[currentIndex].name));
       }
@@ -369,9 +362,7 @@ export default function WorkoutClient() {
   useEffect(() => {
     try {
       const raw =
-        typeof window !== "undefined"
-          ? localStorage.getItem(SESSION_KEY)
-          : null;
+        typeof window !== "undefined" ? localStorage.getItem(SESSION_KEY) : null;
       if (!raw) return;
       const s = JSON.parse(raw);
       if (!s || s.status !== "in-progress") return;
@@ -398,9 +389,7 @@ export default function WorkoutClient() {
     let active = true;
     (async () => {
       try {
-        const { data } = await api.get("/exercises", {
-          params: { limit: 100 },
-        });
+        const { data } = await api.get("/exercises", { params: { limit: 100 } });
         const items = Array.isArray(data?.data) ? data.data : [];
         if (!active) return;
         setExercisesList(items);
@@ -422,7 +411,6 @@ export default function WorkoutClient() {
     let active = true;
     (async () => {
       if (!ready || !exercise) return;
-      // Skip example fetch for duration/manual cardio-like items or unknown exercises
       const norm = normalizeExerciseName(exercise);
       const isManual =
         norm.manual ||
@@ -450,27 +438,22 @@ export default function WorkoutClient() {
         });
         if (!active) return;
         let videoUrl = data?.videoUrl || null;
-        // Override for Bicep Curl to use the working Google Drive link
         if (norm.canonical === "Bicep Curl") {
           videoUrl =
             "https://drive.google.com/file/d/1jFU_26fUM1ZFSa_o4GQFPLbS51cfYede/preview";
         }
-        // Override for Jumping Jack
         if (norm.canonical === "Jumping Jack") {
           videoUrl =
             "https://drive.google.com/file/d/1Pw72OsBWQ2_31YNujX-Xuaa21AORtxab/preview";
         }
-        // Lunge
         if (norm.canonical === "Lunge") {
           videoUrl =
             "https://drive.google.com/file/d/1RpTr_Y7Ut8bHZAJufsGEs1yUEKhEuazl/preview";
         }
-        // Push-up
         if (norm.canonical === "Push-up") {
           videoUrl =
             "https://drive.google.com/file/d/1jROUtjlzh1g4av1himXhq0DfC3f0FxWu/preview";
         }
-        // Squat
         if (norm.canonical === "Squat") {
           videoUrl =
             "https://drive.google.com/file/d/1q1d6bDnwlrJEBv-MxcokrvA58USuL11U/preview";
@@ -512,203 +495,7 @@ export default function WorkoutClient() {
 
   if (!ready) return null;
 
-  async function startSession(opts: { ensureCreate?: boolean } = {}) {
-    const ensureCreate = opts.ensureCreate !== false; // default true
-    setError("");
-    try {
-      // If voice preference not set, default to enabled once the user interacts
-      try {
-        const stored = localStorage.getItem("voice_cues_enabled");
-        if (stored === null) setMuted(false);
-      } catch {}
-      // 1) Ensure we have an active workoutId; optionally skip auto-create (plan/day flow)
-      if (ensureCreate && !workoutId) {
-        const { data } = await api.post("/workouts/start", {
-          plannedExercises: [exercise],
-        });
-
-        const newWorkoutId = data.workoutId;
-        if (!newWorkoutId) {
-          throw new Error("API did not return a workout ID.");
-        }
-        setWorkoutId(newWorkoutId);
-        persistSession({ workoutId: newWorkoutId });
-      }
-
-      // 2) Get camera access with constraints from calibration if available
-      const c = calib || {};
-      const constraints: MediaStreamConstraints = {
-        video: {
-          deviceId: c.deviceId ? { ideal: c.deviceId } : undefined,
-          facingMode: "user",
-          width: c.width ? { ideal: c.width } : { ideal: 1280 },
-          height: c.height ? { ideal: c.height } : { ideal: 720 },
-          frameRate: { ideal: 30, max: 60 },
-        },
-        audio: false,
-      };
-      let stream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia(constraints);
-      } catch (err) {
-        // Fallback to default if constraints fail
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: "user",
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
-          audio: false,
-        });
-      }
-      streamRef.current = stream;
-      let video = videoRef.current;
-      if (!video) {
-        // Wait one frame to ensure ref is bound
-        await new Promise<void>((r) => requestAnimationFrame(() => r()));
-        video = videoRef.current;
-        if (!video) throw new Error("Camera not ready – please try again.");
-      }
-      video.srcObject = stream;
-
-      // Wait until we have data to render
-      if (video.readyState >= 2) {
-        // HAVE_CURRENT_DATA
-      } else {
-        await new Promise<void>((resolve) => {
-          const onCanPlay = () => {
-            video!.removeEventListener("canplay", onCanPlay);
-            resolve();
-          };
-          video!.addEventListener("canplay", onCanPlay, { once: true });
-        });
-      }
-
-      await video.play();
-
-      // 3) Initialize canvas size to match displayed size
-      const canvas = canvasRef.current!;
-      const cw = canvas.clientWidth || 1280;
-      const ch = canvas.clientHeight || Math.round((cw * 9) / 16);
-      canvas.width = cw;
-      canvas.height = ch;
-      if (debug) {
-        console.info("camera ready", {
-          hasVFC: typeof video.requestVideoFrameCallback === "function",
-          videoWidth: video.videoWidth,
-          videoHeight: video.videoHeight,
-          canvasWidth: canvas.width,
-          canvasHeight: canvas.height,
-        });
-      }
-
-      // 4) Socket setup
-      const socket = getSocket();
-      socket.off("feedback:new");
-      socket.off("session:ready");
-      socket.off("error");
-      socket.on("feedback:new", (payload: any) => {
-        if (debug) console.debug("socket feedback:new", payload);
-        if (typeof payload?.repCount === "number") setReps(payload.repCount);
-        if (payload?.feedback) setFeedback(payload.feedback);
-        if (typeof payload?.score === "number") setScore(payload.score);
-        try {
-          maybeSpeakCue(payload);
-        } catch {}
-      });
-      socket.on("session:ready", () => {
-        if (debug) console.debug("socket session:ready");
-        setFeedback("Session ready. Begin your movement.");
-        try {
-          speakIfAllowed("Session ready. Begin your movement.", {
-            priority: true,
-          });
-        } catch {}
-      });
-      socket.on("error", (e: any) => {
-        console.error("Socket error", e);
-        setError(e?.message || "Real-time analysis error");
-        // If current exercise is not supported or missing, fall back to manual mode
-        const msg = (e?.message || "").toLowerCase();
-        if (msg.includes("not available") || msg.includes("not found")) {
-          try {
-            setDayItems((list) => {
-              if (!Array.isArray(list) || list.length === 0) return list;
-              const updated = [...list];
-              const idx = currentIndex;
-              if (updated[idx])
-                updated[idx] = { ...updated[idx], manual: true };
-              persistSession({ dayItems: updated });
-              return updated;
-            });
-            // Set cardio-friendly feedback if looks like a duration activity
-            setFeedback(buildCardioFeedback(exercise));
-          } catch {}
-        }
-      });
-
-      // Signal backend which exercise we are doing (normalize name; suppress for manual/cardio)
-      const norm = normalizeExerciseName(exercise);
-      const manualNow =
-        norm.manual ||
-        (dayItems &&
-          dayItems[currentIndex] &&
-          (dayItems[currentIndex].manual ||
-            dayItems[currentIndex].isDuration));
-      if (!manualNow) {
-        if (debug)
-          console.debug("socket emit session:start", {
-            exercise: norm.canonical,
-            userId: user?._id,
-          });
-        socket.emit("session:start", {
-          exercise: norm.canonical,
-          userId: user?._id,
-        });
-      }
-      // Reset live counters for the new exercise session on client
-      setRepsBaseline(0);
-      setReps(0);
-      setScore(0);
-
-      // 5) Load MediaPipe Pose landmarker if not already
-      await ensurePoseLandmarker();
-      if (debug) console.info("pose landmarker ready");
-
-      // 5b) Warm up TTS on user gesture (no beeps)
-      warmupTTS();
-
-      // 6) Start draw loop (prefer requestVideoFrameCallback when available)
-      if (!startedAtRef.current) startedAtRef.current = Date.now();
-      setSeconds(0);
-      setRunning(true);
-      startDrawing();
-      if (debug) console.info("drawing loop started");
-      persistSession({
-        status: "in-progress",
-        exercise,
-        selectedDay,
-        dayItems,
-        currentIndex,
-        repsBaseline,
-        startedAt: startedAtRef.current!,
-      });
-    } catch (e: any) {
-      console.error(e);
-      setError(
-        e?.message || "Could not start session. Check camera permissions."
-      );
-      stopEverything();
-    }
-  }
-
-  type SpeakOptions = {
-    priority?: boolean;
-    category?: "pos" | "error" | "info";
-  };
-
   const speakIfAllowed = (text: string, opts: SpeakOptions = {}) => {
-    // Always check current muted state to ensure real-time muting
     if (mutedRef.current) {
       console.log("Voice cues muted, skipping:", text);
       return;
@@ -716,20 +503,18 @@ export default function WorkoutClient() {
     if (!text || typeof window === "undefined") return;
     const synth = window.speechSynthesis;
     if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
-      // No TTS available; skip audio (no beeps)
       return;
     }
 
     const now = Date.now();
-    const minGap = opts.priority ? 900 : 1500; // slightly less chatty
+    const minGap = opts.priority ? 900 : 1500;
     if (!opts.priority && now - lastCueAtRef.current < minGap) return;
     if (
       lastCueTextRef.current === text &&
       now - lastCueAtRef.current < 4000
     )
-      return; // lighter de-dupe
+      return;
 
-    // Only interrupt current speech for priority cues
     if (speakingRef.current && !opts.priority) return;
     if (opts.priority) {
       try {
@@ -753,152 +538,184 @@ export default function WorkoutClient() {
     try {
       synth.speak(u);
       console.log("Speaking:", text);
-    } catch (e) {
-      // If TTS fails, do nothing (no beeps)
-    }
+    } catch (e) {}
   };
 
-  function maybeSpeakCue(payload: any) {
-    if (!payload) return;
-    if (!runningRef.current) return;
-    // Avoid generic cues for manual/duration (e.g., brisk walk); use contextual text instead
-    try {
-      if (
-        dayItems &&
-        dayItems[currentIndex] &&
-        (dayItems[currentIndex].manual ||
-          dayItems[currentIndex].isDuration)
-      ) {
-        return; // suppress rep/form cues for cardio
-      }
-    } catch {}
-    const rc =
-      typeof payload.repCount === "number" ? payload.repCount : reps;
-    const fb = (payload.feedback || "").trim();
-    const sc =
-      typeof payload.score === "number" ? payload.score : score;
-    // Positive cue on rep increment (reduce frequency)
-    if (rc > (prevRepRef.current || 0)) {
-      prevRepRef.current = rc;
-      // Announce every 5 reps only to reduce chatter
-      if (rc % 5 === 0) {
-        speakIfAllowed(`${rc} reps`, { category: "pos" });
-        return;
-      }
-      return;
-    }
-    prevRepRef.current = rc;
-
-    if (!fb) {
-      // fallback by score thresholds
-      if (sc >= 90) speakIfAllowed("Perfect posture", { category: "pos" });
-      else if (sc <= 60) {
-        speakIfAllowed("Adjust your form", { category: "error" });
-      }
-      return;
-    }
-    // Normalize and gate repeated error cues
-    const t = fb.toLowerCase();
-    // Map certain keywords to concise cues
-    const mappings = [
-      { k: ["back", "straight"], m: "Keep your back straight" },
-      { k: ["lower", "depth"], m: "Go lower" },
-      {
-        k: ["knees", "inward", "valgus"],
-        m: "Keep knees tracking over toes",
-      },
-      { k: ["core", "brace"], m: "Engage your core" },
-      { k: ["hips", "hinge"], m: "Hinge at the hips" },
-      { k: ["shoulders", "retract"], m: "Pull your shoulders back" },
-      { k: ["elbows", "tuck"], m: "Tuck your elbows" },
-      { k: ["pace", "faster", "slower"], m: "Control the pace" },
-    ];
-    let cue: string | null = null;
-    for (const map of mappings) {
-      if (map.k.every((kw) => t.includes(kw))) {
-        cue = map.m;
-        break;
-      }
-    }
-    if (!cue) {
-      // If feedback looks positive, reflect it; else relay as-is briefly
-      const pos = /(good|great|nice|perfect|excellent)/i.test(fb);
-      cue = pos ? "Great form" : fb;
-    }
-
-    // Gate error/info cues by type to once per 10s using shared Map
-    const key = cue.toLowerCase();
-    const lastAt = cueLastByKey.get(key) ?? 0;
-    if (Date.now() - lastAt < 10000) return;
-    cueLastByKey.set(key, Date.now());
-
-    const prio = /keep|tuck|hinge|lower|core|straight/.test(key);
-    speakIfAllowed(cue, { priority: prio, category: prio ? "error" : "info" });
-  }
-
-  function buildCardioFeedback(name: string) {
-    const n = (name || "").toLowerCase();
-    if (n.includes("walk") || n.includes("jog") || n.includes("run"))
-      return "Maintain a brisk pace, relaxed shoulders, steady breathing.";
-    if (n.includes("bike") || n.includes("cycle"))
-      return "Smooth cadence, light grip on bars, steady breathing.";
-    if (n.includes("row"))
-      return "Drive with legs, upright torso, fluid strokes, breathe steadily.";
-    if (n.includes("zone"))
-      return "Keep conversational pace in Zone 2, breathe through the nose if possible.";
-    return "Steady cadence and breathing. Keep posture tall and relaxed.";
-  }
-
-  // Begin workout for selected day: creates workout and starts tracking first exercise
-  async function beginWorkoutForDay() {
-    if (!dayItems || !dayItems.length) {
-      return alert("No exercises found for the selected day.");
-    }
+  async function startSession(opts: { ensureCreate?: boolean } = {}) {
+    const ensureCreate = opts.ensureCreate !== false; // default true
     setError("");
-    setCompleted(false);
-
-    // Clear saved progress for this day to start fresh
     try {
-      localStorage.removeItem(dayProgressKey(selectedDay, todayIso));
-    } catch {}
+      try {
+        const stored = localStorage.getItem("voice_cues_enabled");
+        if (stored === null) setMuted(false);
+      } catch {}
+      if (ensureCreate && !workoutId) {
+        const { data } = await api.post("/workouts/start", {
+          plannedExercises: [exercise],
+        });
 
-    // Reset all exercises to start from set 1
-    const resetItems = dayItems.map((item) => ({
-      ...item,
-      completedSets: 0,
-      totalReps: 0,
-      formScores: [],
-    }));
-    setDayItems(resetItems);
+        const newWorkoutId = data.workoutId;
+        if (!newWorkoutId) {
+          throw new Error("API did not return a workout ID.");
+        }
+        setWorkoutId(newWorkoutId);
+        persistSession({ workoutId: newWorkoutId });
+      }
 
-    const idx = 0; // Always start from first exercise
-    setCurrentIndex(idx);
-    const names = resetItems.map((x) => x.name);
-    try {
-      const { data } = await api.post("/workouts/start", {
-        plannedExercises: names,
+      const c = calib || {};
+      const constraints: MediaStreamConstraints = {
+        video: {
+          deviceId: c.deviceId ? { ideal: c.deviceId } : undefined,
+          facingMode: "user",
+          width: c.width ? { ideal: c.width } : { ideal: 1280 },
+          height: c.height ? { ideal: c.height } : { ideal: 720 },
+          frameRate: { ideal: 30, max: 60 },
+        },
+        audio: false,
+      };
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+      } catch (err) {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "user",
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        });
+      }
+      streamRef.current = stream;
+      let video = videoRef.current;
+      if (!video) {
+        await new Promise<void>((r) => requestAnimationFrame(() => r()));
+        video = videoRef.current;
+        if (!video) throw new Error("Camera not ready – please try again.");
+      }
+      video.srcObject = stream;
+
+      if (video.readyState >= 2) {
+        // HAVE_CURRENT_DATA
+      } else {
+        await new Promise<void>((resolve) => {
+          const onCanPlay = () => {
+            video!.removeEventListener("canplay", onCanPlay);
+            resolve();
+          };
+          video!.addEventListener("canplay", onCanPlay, { once: true });
+        });
+      }
+
+      await video.play();
+
+      const canvas = canvasRef.current!;
+      const cw = canvas.clientWidth || 1280;
+      const ch = canvas.clientHeight || Math.round((cw * 9) / 16);
+      canvas.width = cw;
+      canvas.height = ch;
+      if (debug) {
+        console.info("camera ready", {
+          hasVFC: typeof (video as any).requestVideoFrameCallback === "function",
+          videoWidth: video.videoWidth,
+          videoHeight: video.videoHeight,
+          canvasWidth: canvas.width,
+          canvasHeight: canvas.height,
+        });
+      }
+
+      const socket = getSocket();
+      socket.off("feedback:new");
+      socket.off("session:ready");
+      socket.off("error");
+      socket.on("feedback:new", (payload: any) => {
+        if (debug) console.debug("socket feedback:new", payload);
+        if (typeof payload?.repCount === "number") setReps(payload.repCount);
+        if (payload?.feedback) setFeedback(payload.feedback);
+        if (typeof payload?.score === "number") setScore(payload.score);
+        try {
+          maybeSpeakCue(payload, speakIfAllowed, {
+            dayItems,
+            currentIndex,
+            reps,
+            score,
+            runningRef,
+          });
+        } catch {}
       });
-      const newWorkoutId = data.workoutId;
-      if (!newWorkoutId) throw new Error("Failed to create workout");
-      setWorkoutId(newWorkoutId);
-      setExercise(resetItems[idx].name);
+      socket.on("session:ready", () => {
+        if (debug) console.debug("socket session:ready");
+        setFeedback("Session ready. Begin your movement.");
+        try {
+          speakIfAllowed("Session ready. Begin your movement.", {
+            priority: true,
+          });
+        } catch {}
+      });
+      socket.on("error", (e: any) => {
+        console.error("Socket error", e);
+        setError(e?.message || "Real-time analysis error");
+        const msg = (e?.message || "").toLowerCase();
+        if (msg.includes("not available") || msg.includes("not found")) {
+          try {
+            setDayItems((list) => {
+              if (!Array.isArray(list) || list.length === 0) return list;
+              const updated = [...list];
+              const idx = currentIndex;
+              if (updated[idx]) updated[idx] = { ...updated[idx], manual: true };
+              persistSession({ dayItems: updated });
+              return updated;
+            });
+            setFeedback(buildCardioFeedback(exercise));
+          } catch {}
+        }
+      });
+
+      const norm = normalizeExerciseName(exercise);
+      const manualNow =
+        norm.manual ||
+        (dayItems &&
+          dayItems[currentIndex] &&
+          (dayItems[currentIndex].manual ||
+            dayItems[currentIndex].isDuration));
+      if (!manualNow) {
+        if (debug)
+          console.debug("socket emit session:start", {
+            exercise: norm.canonical,
+            userId: user?._id,
+          });
+        socket.emit("session:start", {
+          exercise: norm.canonical,
+          userId: user?._id,
+        });
+      }
+      setRepsBaseline(0);
       setReps(0);
       setScore(0);
-      setRepsBaseline(0);
-      startedAtRef.current = Date.now();
+
+      await ensurePoseLandmarker();
+      if (debug) console.info("pose landmarker ready");
+
+      warmupTTS();
+
+      if (!startedAtRef.current) startedAtRef.current = Date.now();
+      setSeconds(0);
+      setRunning(true);
+      startDrawing();
+      if (debug) console.info("drawing loop started");
       persistSession({
         status: "in-progress",
-        workoutId: newWorkoutId,
+        exercise,
         selectedDay,
-        dayItems: resetItems,
-        currentIndex: idx,
-        repsBaseline: 0,
+        dayItems,
+        currentIndex,
+        repsBaseline,
         startedAt: startedAtRef.current,
       });
-      await startSession({ ensureCreate: false });
     } catch (e: any) {
       console.error(e);
-      alert(e?.message || "Could not start workout");
+      setError(e.message || "Could not start session. Check camera permissions.");
+      stopEverything();
     }
   }
 
@@ -909,17 +726,12 @@ export default function WorkoutClient() {
       const durationSec = Math.round(
         (Date.now() - (startedAtRef.current || Date.now())) / 1000
       );
-      // Build exercises payload from sequence if available
       let payloadExercises: any[] = [];
       if (dayItems && dayItems.length) {
-        // Merge current live progress into the active exercise before serializing
         try {
           const cur = dayItems[currentIndex];
           if (cur && !cur.manual) {
-            const liveReps = Math.max(
-              0,
-              (reps || 0) - (repsBaseline || 0)
-            );
+            const liveReps = Math.max(0, (reps || 0) - (repsBaseline || 0));
             if (liveReps > 0) {
               const updated = [...dayItems];
               const item = { ...updated[currentIndex] };
@@ -945,9 +757,7 @@ export default function WorkoutClient() {
               : undefined,
         }));
       } else {
-        payloadExercises = [
-          { name: exercise, reps, sets: 1, formScore: score },
-        ];
+        payloadExercises = [{ name: exercise, reps, sets: 1, formScore: score }];
       }
 
       await api.post(`/workouts/${workoutId}/end`, {
@@ -970,16 +780,12 @@ export default function WorkoutClient() {
   function stopEverything() {
     setRunning(false);
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    if (
-      vfcRef.current &&
-      videoRef.current &&
-      (videoRef.current as any).cancelVideoFrameCallback
-    ) {
+    const v = videoRef.current as any;
+    if (vfcRef.current && v && v.cancelVideoFrameCallback) {
       try {
-        (videoRef.current as any).cancelVideoFrameCallback(vfcRef.current);
+        v.cancelVideoFrameCallback(vfcRef.current);
       } catch {}
     }
-    // Close landmarker to free WebGL/wasm resources
     if (landmarkerRef.current && landmarkerRef.current.close) {
       try {
         landmarkerRef.current.close();
@@ -988,10 +794,10 @@ export default function WorkoutClient() {
     landmarkerRef.current = null;
     lastPoseRef.current = null;
     lastVideoTimeRef.current = -1;
-    const v = videoRef.current;
-    if (v) {
-      v.pause();
-      v.srcObject = null;
+    const vid = videoRef.current;
+    if (vid) {
+      vid.pause();
+      (vid as any).srcObject = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
@@ -999,7 +805,6 @@ export default function WorkoutClient() {
     }
   }
 
-  // Persist/restore helpers
   function persistSession(partial: any = {}) {
     try {
       const snapshot = {
@@ -1022,7 +827,6 @@ export default function WorkoutClient() {
     } catch {}
   }
 
-  // --- Day progress persistence (survives endSession) ---
   function dayProgressKey(day: string | null, iso: string) {
     return `workout_day_progress_v1_${(day || "").toLowerCase()}_${iso}`;
   }
@@ -1032,13 +836,16 @@ export default function WorkoutClient() {
     );
     return idx === -1 ? 0 : idx;
   }
-  function applySavedDayProgress(day: string | null, iso: string, items: any[]) {
+  function applySavedDayProgress(
+    day: string | null,
+    iso: string,
+    items: any[]
+  ) {
     try {
       const raw = localStorage.getItem(dayProgressKey(day, iso));
       if (!raw) return { items, index: 0 };
       const saved = JSON.parse(raw);
       if (!Array.isArray(saved?.items)) return { items, index: 0 };
-      // Match by index to avoid issues with duplicate exercise names
       const merged = items.map((it, index) => {
         const match = saved.items[index];
         return match
@@ -1058,7 +865,11 @@ export default function WorkoutClient() {
       return { items, index: 0 };
     }
   }
-  function persistDayProgress(day: string | null, iso: string, items: any[]) {
+  function persistDayProgress(
+    day: string | null,
+    iso: string,
+    items: any[]
+  ) {
     try {
       const compact = items.map(
         ({
@@ -1087,26 +898,24 @@ export default function WorkoutClient() {
   }
 
   function startDrawing() {
-    const video = videoRef.current;
+    const video = videoRef.current as any;
     if (!video) return;
-    const hasVFC =
-      typeof (video as any).requestVideoFrameCallback === "function";
+    const hasVFC = typeof video.requestVideoFrameCallback === "function";
     if (hasVFC) {
       const tick = (now: number, metadata: any) => {
-        vfcRef.current = (video as any).requestVideoFrameCallback(tick);
+        vfcRef.current = video.requestVideoFrameCallback(tick);
         if (!runningRef.current) return;
         if (debug && !firstTickLoggedRef.current) {
           firstTickLoggedRef.current = true;
           console.info("VFC tick firing");
         }
-        // Prefer mediaTime from VFC metadata for pose timestamp
         const ts =
           metadata && typeof metadata.mediaTime === "number"
             ? metadata.mediaTime * 1000
             : now;
         drawFrame(ts);
       };
-      vfcRef.current = (video as any).requestVideoFrameCallback(tick);
+      vfcRef.current = video.requestVideoFrameCallback(tick);
     } else {
       const tick = (now: number) => {
         rafRef.current = requestAnimationFrame(tick);
@@ -1121,14 +930,12 @@ export default function WorkoutClient() {
     }
   }
 
-  // Draw only the overlay; video is rendered directly underneath
   function drawFrame(nowInMs: number) {
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
 
     const ctx = canvas.getContext("2d")!;
-    // Keep canvas resolution in sync with displayed size
     const cw = canvas.clientWidth;
     const ch = canvas.clientHeight;
     if (cw && ch && (canvas.width !== cw || canvas.height !== ch)) {
@@ -1138,17 +945,13 @@ export default function WorkoutClient() {
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    // Run pose detection for current frame and emit landmarks
     tryDetectAndEmit(video, nowInMs);
 
-    // 2) Draw overlay - grid + bounding “training” region
     drawOverlay(ctx, canvas);
 
-    // 3) If you had model results, draw them:
     const pose = lastPoseRef.current;
     drawPose(ctx, pose, canvas);
 
-    // FPS meter (debug)
     if (debug) {
       const now = performance.now();
       if (!lastFpsAtRef.current) lastFpsAtRef.current = now;
@@ -1234,13 +1037,13 @@ export default function WorkoutClient() {
     if (!video.videoWidth || !video.videoHeight) return;
     const t = video.currentTime;
     if (t === lastVideoTimeRef.current) {
-      // still run detect to keep results fresh
+      // still run detect
     } else {
       lastVideoTimeRef.current = t;
     }
     const timestampMs =
       typeof nowInMs === "number" ? nowInMs : performance.now();
-    let res;
+    let res: any;
     try {
       res = landmarker.detectForVideo(video, timestampMs);
     } catch (err) {
@@ -1321,6 +1124,7 @@ export default function WorkoutClient() {
   ) {
     const w = canvas.width,
       h = canvas.height;
+
     const grad = ctx.createRadialGradient(
       w / 2,
       h / 2,
@@ -1351,16 +1155,19 @@ export default function WorkoutClient() {
     ctx.lineTo(x, y);
     ctx.lineTo(x + L, y);
     ctx.stroke();
+
     ctx.beginPath();
     ctx.moveTo(x + boxW - L, y);
     ctx.lineTo(x + boxW, y);
     ctx.lineTo(x + boxW, y + L);
     ctx.stroke();
+
     ctx.beginPath();
     ctx.moveTo(x, y + boxH - L);
     ctx.lineTo(x, y + boxH);
     ctx.lineTo(x + L, y + boxH);
     ctx.stroke();
+
     ctx.beginPath();
     ctx.moveTo(x + boxW - L, y + boxH);
     ctx.lineTo(x + boxW, y + boxH);
@@ -1410,9 +1217,7 @@ export default function WorkoutClient() {
       {resumePrompt && (
         <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex items-center justify-between">
           <div className="text-sm">
-            <span className="text-brand-text font-medium">
-              Resume session?
-            </span>
+            <span className="text-brand-text font-medium">Resume session?</span>
             <span className="text-brand-muted ml-2">
               We found an in-progress workout. Continue where you left off.
             </span>
@@ -1446,9 +1251,7 @@ export default function WorkoutClient() {
           <Card title="Live Camera" className="p-3 md:p-4">
             <div
               className={`${
-                fullscreen === "camera"
-                  ? "fixed inset-0 z-50 p-4 bg-black/90"
-                  : ""
+                fullscreen === "camera" ? "fixed inset-0 z-50 p-4 bg-black/90" : ""
               }`}
             >
               <div
@@ -1463,7 +1266,6 @@ export default function WorkoutClient() {
                     : undefined
                 }
               >
-                {/* Visible video background; canvas overlays for guides/HUD */}
                 <video
                   ref={videoRef}
                   playsInline
@@ -1473,14 +1275,12 @@ export default function WorkoutClient() {
                   style={{ transform: mirror ? "scaleX(-1)" : "none" }}
                 />
 
-                {/* Canvas draws only overlay; mirrors with video */}
                 <canvas
                   ref={canvasRef}
                   className="absolute inset-0 w-full h-full block pointer-events-none"
                   style={{ transform: mirror ? "scaleX(-1)" : "none" }}
                 />
 
-                {/* Session stats overlay */}
                 {running && (
                   <div className="absolute top-3 left-3 bg-black/60 rounded-xl p-3 text-white text-sm space-y-1">
                     <div className="flex justify-between gap-4">
@@ -1498,7 +1298,6 @@ export default function WorkoutClient() {
                   </div>
                 )}
 
-                {/* Top-right HUD buttons */}
                 <div className="absolute top-3 right-3 flex gap-2">
                   <Button
                     variant="secondary"
@@ -1546,7 +1345,6 @@ export default function WorkoutClient() {
                   </Button>
                 </div>
 
-                {/* Center watermark */}
                 {!running && (
                   <div className="absolute inset-0 grid place-items-center">
                     <div className="flex items-center gap-2 text-brand-muted">
@@ -1556,7 +1354,6 @@ export default function WorkoutClient() {
                   </div>
                 )}
 
-                {/* Prominent feedback text overlay */}
                 {feedback && (
                   <div className="absolute left-1/2 -translate-x-1/2 top-4 z-10 max-w-[88%] pointer-events-none">
                     <div
@@ -1572,7 +1369,6 @@ export default function WorkoutClient() {
                   </div>
                 )}
 
-                {/* Debug HUD */}
                 {debug && (
                   <div className="absolute bottom-3 right-3 text-xs bg-black/60 rounded-md px-2 py-1 text-emerald-200">
                     <span>FPS: {fps}</span>
@@ -1598,7 +1394,6 @@ export default function WorkoutClient() {
             subtitle="Choose day or single exercise"
             className="p-6 space-y-4"
           >
-            {/* Session metrics displayed above controls when running */}
             {running && (
               <div className="grid grid-cols-3 gap-3 mb-4">
                 <div className="card-glass p-3 text-center">
@@ -1633,28 +1428,24 @@ export default function WorkoutClient() {
               >
                 <option
                   value="sm"
-                  className="bg-gray-900 text-white hover:bg-gray-800"
                   style={{ backgroundColor: "#1f2937", color: "#fff" }}
                 >
                   Small
                 </option>
                 <option
                   value="md"
-                  className="bg-gray-900 text-white hover:bg-gray-800"
                   style={{ backgroundColor: "#1f2937", color: "#fff" }}
                 >
                   Medium
                 </option>
                 <option
                   value="lg"
-                  className="bg-gray-900 text-white hover:bg-gray-800"
                   style={{ backgroundColor: "#1f2937", color: "#fff" }}
                 >
                   Large
                 </option>
                 <option
                   value="xl"
-                  className="bg-gray-900 text-white hover:bg-gray-800"
                   style={{ backgroundColor: "#1f2937", color: "#fff" }}
                 >
                   Huge
@@ -1662,31 +1453,30 @@ export default function WorkoutClient() {
               </select>
             </div>
 
-            {/* Day selector if plan available; fallback to single exercise select */}
+            {/* Day selector / exercise selector */}
             {plan?.weeklyPlan?.length ? (
               <div>
                 <label className="text-sm font-medium">Plan Day</label>
                 <select
                   className="w-full rounded-2xl border border-white/10 bg-white/10 hover:bg-white/20 text-white placeholder:text-gray-300 px-3 py-2 mt-1 focus:outline-none focus:ring-2 focus:ring-white/30"
                   value={selectedDay || ""}
-                  onChange={(e) => setSelectedDay(e.target.value)}
+                  onChange={(e) =>
+                    setSelectedDay(e.target.value || null)
+                  }
                   disabled={running}
                 >
-                  {(plan.weeklyPlan || []).map(
-                    (d: any, i: number) => (
-                      <option
-                        key={i}
-                        value={d.day}
-                        className="bg-gray-900 text-white hover:bg-gray-800"
-                        style={{
-                          backgroundColor: "#1f2937",
-                          color: "#fff",
-                        }}
-                      >
-                        {d.day} · {d.focus}
-                      </option>
-                    )
-                  )}
+                  {(plan.weeklyPlan || []).map((d: any, i: number) => (
+                    <option
+                      key={i}
+                      value={d.day}
+                      style={{
+                        backgroundColor: "#1f2937",
+                        color: "#fff",
+                      }}
+                    >
+                      {d.day} · {d.focus}
+                    </option>
+                  ))}
                 </select>
 
                 {dayItems?.length ? (
@@ -1697,7 +1487,6 @@ export default function WorkoutClient() {
                     transition={{ duration: 0.3 }}
                     className="mt-3 rounded-2xl border border-white/10 bg-white/5 p-3"
                   >
-                    {/* Simple Exercise Display */}
                     <div className="mb-3">
                       <div className="flex items-center justify-between text-sm mb-2">
                         <span className="text-brand-text font-medium">
@@ -1706,36 +1495,28 @@ export default function WorkoutClient() {
                         <span className="text-brand-muted">
                           Set{" "}
                           {Math.min(
-                            (dayItems[currentIndex]
-                              ?.completedSets || 0) + 1,
+                            (dayItems[currentIndex]?.completedSets || 0) + 1,
                             dayItems[currentIndex]?.sets || 1
                           )}{" "}
                           of {dayItems[currentIndex]?.sets || 1}
                         </span>
                       </div>
-                      {/* Skip Exercise Button */}
                       <div className="mt-2">
                         <Button
                           variant="secondary"
                           size="sm"
                           onClick={() => {
-                            const nextIndex =
-                              currentIndex + 1;
+                            const nextIndex = currentIndex + 1;
                             if (nextIndex < dayItems.length) {
-                              const updated = [
-                                ...dayItems,
-                              ];
-                              const nextItem = {
-                                ...updated[nextIndex],
-                              };
+                              const updated = [...dayItems];
+                              const nextItem = { ...updated[nextIndex] };
                               nextItem.completedSets = 0;
                               nextItem.totalReps = 0;
                               nextItem.formScores = [];
                               updated[nextIndex] = nextItem;
                               setDayItems(updated);
 
-                              const nextName =
-                                dayItems[nextIndex].name;
+                              const nextName = dayItems[nextIndex].name;
                               setCurrentIndex(nextIndex);
                               setExercise(nextName);
                               setRepsBaseline(0);
@@ -1744,28 +1525,19 @@ export default function WorkoutClient() {
 
                               try {
                                 const norm =
-                                  normalizeExerciseName(
-                                    nextName
-                                  );
+                                  normalizeExerciseName(nextName);
                                 if (!norm.manual)
-                                  getSocket().emit(
-                                    "session:start",
-                                    {
-                                      exercise:
-                                        norm.canonical,
-                                      userId: user?._id,
-                                    }
-                                  );
+                                  getSocket().emit("session:start", {
+                                    exercise: norm.canonical,
+                                    userId: user?._id,
+                                  });
                               } catch {}
                               try {
-                                speakIfAllowed(
-                                  `Next: ${nextName}`
-                                );
+                                speakIfAllowed(`Next: ${nextName}`);
                               } catch {}
 
                               persistSession({
-                                currentIndex:
-                                  nextIndex,
+                                currentIndex: nextIndex,
                                 exercise: nextName,
                                 repsBaseline: 0,
                               });
@@ -1780,7 +1552,6 @@ export default function WorkoutClient() {
                       </div>
                     </div>
 
-                    {/* Progress Bar */}
                     <div className="mb-3">
                       <div className="flex justify-between text-xs text-brand-muted mb-1">
                         <span>Workout Progress</span>
@@ -1789,8 +1560,7 @@ export default function WorkoutClient() {
                             ((currentIndex +
                               (dayItems[currentIndex]
                                 ?.completedSets || 0) /
-                                (dayItems[currentIndex]
-                                  ?.sets || 1)) /
+                                (dayItems[currentIndex]?.sets || 1)) /
                               dayItems.length) *
                               100
                           )}
@@ -1805,23 +1575,17 @@ export default function WorkoutClient() {
                             width: `${
                               ((currentIndex +
                                 (dayItems[currentIndex]
-                                  ?.completedSets ||
-                                  0) /
-                                  (dayItems[currentIndex]
-                                    ?.sets || 1)) /
+                                  ?.completedSets || 0) /
+                                  (dayItems[currentIndex]?.sets || 1)) /
                                 dayItems.length) *
                               100
                             }%`,
                           }}
-                          transition={{
-                            duration: 0.5,
-                            ease: "easeOut",
-                          }}
+                          transition={{ duration: 0.5, ease: "easeOut" }}
                         />
                       </div>
                     </div>
 
-                    {/* Full Exercise List */}
                     <div className="text-xs mt-2 space-y-1">
                       {dayItems.map((it, idx) => (
                         <div
@@ -1832,9 +1596,9 @@ export default function WorkoutClient() {
                             {idx < currentIndex ? (
                               <CheckCircle2 className="h-3 w-3 text-emerald-400" />
                             ) : idx === currentIndex ? (
-                              <div className="h-3 w-3 rounded-full bg-emerald-400 animate-pulse"></div>
+                              <div className="h-3 w-3 rounded-full bg-emerald-400 animate-pulse" />
                             ) : (
-                              <div className="h-3 w-3 rounded-full border border-white/20"></div>
+                              <div className="h-3 w-3 rounded-full border border-white/20" />
                             )}
                             <span
                               className={
@@ -1849,8 +1613,7 @@ export default function WorkoutClient() {
                             </span>
                           </div>
                           <div className="text-brand-muted">
-                            {it.completedSets || 0}/
-                            {it.sets} sets
+                            {it.completedSets || 0}/{it.sets} sets
                           </div>
                         </div>
                       ))}
@@ -1860,15 +1623,11 @@ export default function WorkoutClient() {
               </div>
             ) : (
               <div>
-                <label className="text-sm font-medium">
-                  Exercise
-                </label>
+                <label className="text-sm font-medium">Exercise</label>
                 <select
                   className="w-full rounded-2xl border border-white/10 bg-white/5 px-3 py-2 text-white"
                   value={exercise}
-                  onChange={(e) =>
-                    setExercise(e.target.value)
-                  }
+                  onChange={(e) => setExercise(e.target.value)}
                   disabled={running}
                 >
                   {(exercisesList.length
@@ -1887,17 +1646,12 @@ export default function WorkoutClient() {
               <div className="mt-2 text-xs text-brand-muted">
                 <div className="flex flex-wrap gap-2">
                   <span className="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-2 py-0.5">
-                    <span className="opacity-70">
-                      Difficulty:
-                    </span>
+                    <span className="opacity-70">Difficulty:</span>
                     <span className="ml-1 text-brand-text">
-                      {selectedExercise.difficulty ||
-                        "—"}
+                      {selectedExercise.difficulty || "—"}
                     </span>
                   </span>
-                  {Array.isArray(
-                    selectedExercise.musclesTargeted
-                  ) &&
+                  {Array.isArray(selectedExercise.musclesTargeted) &&
                     selectedExercise.musclesTargeted
                       .slice(0, 2)
                       .map((m: string) => (
@@ -1908,23 +1662,16 @@ export default function WorkoutClient() {
                           {m}
                         </span>
                       ))}
-                  {Array.isArray(
-                    selectedExercise.musclesTargeted
-                  ) &&
-                    selectedExercise.musclesTargeted.length >
-                      2 && (
+                  {Array.isArray(selectedExercise.musclesTargeted) &&
+                    selectedExercise.musclesTargeted.length > 2 && (
                       <span className="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-2 py-0.5">
-                        +
-                        {selectedExercise.musclesTargeted
-                          .length - 2}{" "}
-                        more
+                        +{selectedExercise.musclesTargeted.length - 2} more
                       </span>
                     )}
                 </div>
               </div>
             )}
 
-            {/* Dumbbell weight input for Bicep Curl and Shoulder Press */}
             {isDumbbellExercise(exercise) && (
               <div className="mt-3 space-y-2">
                 <div className="flex items-center gap-2">
@@ -1937,9 +1684,7 @@ export default function WorkoutClient() {
                   type="number"
                   placeholder="e.g. 5"
                   value={dumbbellWeight}
-                  onChange={(e) =>
-                    setDumbbellWeight(e.target.value)
-                  }
+                  onChange={(e) => setDumbbellWeight(e.target.value)}
                   min="0"
                   step="0.5"
                   className="w-full"
@@ -1953,7 +1698,7 @@ export default function WorkoutClient() {
               </div>
             )}
 
-            {/* Inline example video for current exercise */}
+            {/* Example video */}
             <div className="mt-3 rounded-2xl border border-white/10 bg-white/5 p-3">
               <p className="text-xs text-brand-muted mb-2 flex items-center justify-between">
                 <span>
@@ -1985,9 +1730,7 @@ export default function WorkoutClient() {
                 </Button>
               </p>
               {example.loading ? (
-                <p className="text-xs text-brand-muted">
-                  Loading example…
-                </p>
+                <p className="text-xs text-brand-muted">Loading example…</p>
               ) : example.url ? (
                 <div>
                   {renderEmbeddedVideo(example.url)}
@@ -2007,15 +1750,13 @@ export default function WorkoutClient() {
                 (dayItems[currentIndex].manual ||
                   dayItems[currentIndex].isDuration) && (
                   <p className="text-[11px] text-amber-300 mt-2">
-                    Duration-only exercise detected — using
-                    default target of{" "}
-                    {dayItems[currentIndex].reps} reps for
-                    completion.
+                    Duration-only exercise detected — using default target of{" "}
+                    {dayItems[currentIndex].reps} reps for completion.
                   </p>
                 )}
             </div>
 
-            {/* Start/Advance/End */}
+            {/* Start / Advance / End */}
             <div className="flex gap-3 pt-2 items-center">
               {!running ? (
                 dayItems?.length ? (
@@ -2034,8 +1775,7 @@ export default function WorkoutClient() {
                         onClick={beginWorkoutForDay}
                         className="flex-1"
                       >
-                        <Play className="mr-2 h-4 w-4" /> Start
-                        Workout
+                        <Play className="mr-2 h-4 w-4" /> Start Workout
                       </Button>
                     )}
                   </>
@@ -2044,8 +1784,7 @@ export default function WorkoutClient() {
                     onClick={() => startSession()}
                     className="flex-1"
                   >
-                    <Play className="mr-2 h-4 w-4" /> Start
-                    (Single)
+                    <Play className="mr-2 h-4 w-4" /> Start (Single)
                   </Button>
                 )
               ) : (
@@ -2071,13 +1810,10 @@ export default function WorkoutClient() {
                       userId={user?._id}
                       persistSession={persistSession}
                       onProgressChange={(updated) =>
-                        persistDayProgress(
-                          selectedDay,
-                          todayIso,
-                          updated
-                        )
+                        persistDayProgress(selectedDay, todayIso, updated)
                       }
                       onFinish={endSession}
+                      speakIfAllowed={speakIfAllowed}
                     />
                   ) : null}
                   <Button
@@ -2091,12 +1827,10 @@ export default function WorkoutClient() {
               )}
             </div>
 
-            {/* Tips */}
             <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
               <div className="flex items-center gap-2 text-sm">
                 <Activity className="h-4 w-4 text-emerald-400" />
-                Stand ~2–3m from camera, full body visible,
-                good lighting.
+                Stand ~2–3m from camera, full body visible, good lighting.
               </div>
             </div>
           </Card>
@@ -2109,55 +1843,43 @@ export default function WorkoutClient() {
             >
               <div className="space-y-4">
                 <div className="flex items-center gap-2 text-sm text-brand-text">
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400" />{" "}
-                  Session finished and saved.
+                  <CheckCircle2 className="h-5 w-5 text-emerald-400" /> Session
+                  finished and saved.
                 </div>
 
-                {/* Workout Summary Stats */}
                 <div className="grid grid-cols-2 gap-4">
                   <div className="card-glass p-3 text-center">
-                    <p className="text-xs text-brand-muted">
-                      Total Time
-                    </p>
+                    <p className="text-xs text-brand-muted">Total Time</p>
                     <p className="text-lg font-semibold">
                       {formatTime(seconds)}
                     </p>
                   </div>
                   <div className="card-glass p-3 text-center">
-                    <p className="text-xs text-brand-muted">
-                      Exercises
-                    </p>
+                    <p className="text-xs text-brand-muted">Exercises</p>
                     <p className="text-lg font-semibold">
                       {dayItems?.length || 1}
                     </p>
                   </div>
                   <div className="card-glass p-3 text-center">
-                    <p className="text-xs text-brand-muted">
-                      Total Sets
-                    </p>
+                    <p className="text-xs text-brand-muted">Total Sets</p>
                     <p className="text-lg font-semibold">
                       {dayItems?.reduce(
-                        (sum, item) =>
-                          sum + (item.completedSets || 0),
+                        (sum, item) => sum + (item.completedSets || 0),
                         0
                       ) || 1}
                     </p>
                   </div>
                   <div className="card-glass p-3 text-center">
-                    <p className="text-xs text-brand-muted">
-                      Total Reps
-                    </p>
+                    <p className="text-xs text-brand-muted">Total Reps</p>
                     <p className="text-lg font-semibold">
                       {dayItems?.reduce(
-                        (sum, item) =>
-                          sum + (item.totalReps || 0),
+                        (sum, item) => sum + (item.totalReps || 0),
                         0
                       ) || reps}
                     </p>
                   </div>
                 </div>
 
-                {/* Average Form Score */}
                 {dayItems?.length > 0 && (
                   <div className="card-glass p-3 text-center">
                     <p className="text-xs text-brand-muted">
@@ -2168,11 +1890,10 @@ export default function WorkoutClient() {
                         const allScores = dayItems.flatMap(
                           (item) => item.formScores || []
                         );
-                        if (!allScores.length) return score || 0;
+                        if (allScores.length === 0) return score || 0;
                         const avg =
                           allScores.reduce(
-                            (a: number, b: number) =>
-                              a + b,
+                            (a: number, b: number) => a + b,
                             0
                           ) / allScores.length;
                         return Math.round(avg);
@@ -2182,7 +1903,6 @@ export default function WorkoutClient() {
                   </div>
                 )}
 
-                {/* Exercise Breakdown */}
                 {dayItems?.length > 0 && (
                   <div className="mt-4">
                     <h4 className="text-sm font-medium text-brand-text mb-2">
@@ -2218,28 +1938,18 @@ export default function WorkoutClient() {
               <ol className="list-decimal pl-5 space-y-2 text-sm text-brand-muted">
                 <li>
                   Click{" "}
-                  <span className="text-brand-text font-medium">
-                    Start
-                  </span>{" "}
-                  to enable your camera.
+                  <span className="text-brand-text font-medium">Start</span> to
+                  enable your camera.
                 </li>
                 <li>
                   We’ll run a pose model on-device and emit{" "}
-                  <code className="text-brand-text">
-                    pose:update
-                  </code>{" "}
-                  to the server.
+                  <code className="text-brand-text">pose:update</code> to the
+                  server.
                 </li>
                 <li>
-                  Server validates reps &amp; sends{" "}
-                  <code className="text-brand-text">
-                    feedback
-                  </code>{" "}
-                  and{" "}
-                  <code className="text-brand-text">
-                    score
-                  </code>
-                  .
+                  Server validates reps & sends{" "}
+                  <code className="text-brand-text">feedback</code> and{" "}
+                  <code className="text-brand-text">score</code>.
                 </li>
               </ol>
             </Card>
@@ -2247,7 +1957,6 @@ export default function WorkoutClient() {
         </motion.div>
       </div>
 
-      {/* Fullscreen tutorial overlay */}
       {fullscreen === "tutorial" && example?.url && (
         <div className="fixed inset-0 z-50 bg-black/90 p-4">
           <div className="flex justify-end mb-3">
@@ -2269,6 +1978,57 @@ export default function WorkoutClient() {
       )}
     </div>
   );
+
+  async function beginWorkoutForDay() {
+    if (!dayItems || !dayItems.length) {
+      alert("No exercises found for the selected day.");
+      return;
+    }
+    setError("");
+    setCompleted(false);
+
+    try {
+      localStorage.removeItem(dayProgressKey(selectedDay, todayIso));
+    } catch {}
+
+    const resetItems = dayItems.map((item) => ({
+      ...item,
+      completedSets: 0,
+      totalReps: 0,
+      formScores: [],
+    }));
+    setDayItems(resetItems);
+
+    const idx = 0;
+    setCurrentIndex(idx);
+    const names = resetItems.map((x) => x.name);
+    try {
+      const { data } = await api.post("/workouts/start", {
+        plannedExercises: names,
+      });
+      const newWorkoutId = data.workoutId;
+      if (!newWorkoutId) throw new Error("Failed to create workout");
+      setWorkoutId(newWorkoutId);
+      setExercise(resetItems[idx].name);
+      setReps(0);
+      setScore(0);
+      setRepsBaseline(0);
+      startedAtRef.current = Date.now();
+      persistSession({
+        status: "in-progress",
+        workoutId: newWorkoutId,
+        selectedDay,
+        dayItems: resetItems,
+        currentIndex: idx,
+        repsBaseline: 0,
+        startedAt: startedAtRef.current,
+      });
+      await startSession({ ensureCreate: false });
+    } catch (e: any) {
+      console.error(e);
+      alert(e?.message || "Could not start workout");
+    }
+  }
 }
 
 function feedbackTextSizeClass(size: "sm" | "md" | "lg" | "xl") {
@@ -2285,32 +2045,156 @@ function feedbackTextSizeClass(size: "sm" | "md" | "lg" | "xl") {
   }
 }
 
-// Advance controls for day-based flow (sets/reps + continue)
-function DayAdvanceControls({
-  exercise,
-  reps,
-  score,
-  dayItems,
-  currentIndex,
-  repsBaseline,
-  currentSetReps,
-  setDayItems,
-  setCurrentIndex,
-  setRepsBaseline,
-  setExercise,
-  setReps,
-  setScore,
-  userId,
-  persistSession,
-  onProgressChange,
-  onFinish,
-}: any) {
+// ✅ TS-safe maybeSpeakCue using function-local static map
+function maybeSpeakCue(
+  payload: any,
+  speakIfAllowed: (text: string, opts?: SpeakOptions) => void,
+  ctx: {
+    dayItems: any[];
+    currentIndex: number;
+    reps: number;
+    score: number;
+    runningRef: React.MutableRefObject<boolean>;
+  }
+) {
+  const { dayItems, currentIndex, reps, score, runningRef } = ctx;
+  if (!payload) return;
+  if (!runningRef.current) return;
+
+  try {
+    if (
+      dayItems &&
+      dayItems[currentIndex] &&
+      (dayItems[currentIndex].manual || dayItems[currentIndex].isDuration)
+    ) {
+      return;
+    }
+  } catch {}
+
+  const prevRepRef = (maybeSpeakCue as any)._prevRepRef as
+    | React.MutableRefObject<number>
+    | undefined;
+  if (!prevRepRef) {
+    (maybeSpeakCue as any)._prevRepRef = { current: 0 };
+  }
+  const repRef: React.MutableRefObject<number> = (maybeSpeakCue as any)
+    ._prevRepRef;
+
+  const rc = typeof payload.repCount === "number" ? payload.repCount : reps;
+  const fb = (payload.feedback || "").trim();
+  const sc = typeof payload.score === "number" ? payload.score : score;
+
+  if (rc > (repRef.current || 0)) {
+    repRef.current = rc;
+    if (rc % 5 === 0) {
+      speakIfAllowed(`${rc} reps`, { category: "pos" });
+      return;
+    }
+    return;
+  }
+  repRef.current = rc;
+
+  if (!fb) {
+    if (sc >= 90) speakIfAllowed("Perfect posture", { category: "pos" });
+    else if (sc <= 60) {
+      speakIfAllowed("Adjust your form", { category: "error" });
+    }
+    return;
+  }
+
+  const t = fb.toLowerCase();
+  const mappings = [
+    { k: ["back", "straight"], m: "Keep your back straight" },
+    { k: ["lower", "depth"], m: "Go lower" },
+    { k: ["knees", "inward", "valgus"], m: "Keep knees tracking over toes" },
+    { k: ["core", "brace"], m: "Engage your core" },
+    { k: ["hips", "hinge"], m: "Hinge at the hips" },
+    { k: ["shoulders", "retract"], m: "Pull your shoulders back" },
+    { k: ["elbows", "tuck"], m: "Tuck your elbows" },
+    { k: ["pace", "faster", "slower"], m: "Control the pace" },
+  ];
+  let cue: string | null = null;
+  for (const map of mappings) {
+    if (map.k.every((kw) => t.includes(kw))) {
+      cue = map.m;
+      break;
+    }
+  }
+  if (!cue) {
+    const pos = /(good|great|nice|perfect|excellent)/i.test(fb);
+    cue = pos ? "Great form" : fb;
+  }
+
+  const key = cue.toLowerCase();
+  const fn = maybeSpeakCue as any;
+  if (!fn._lastByKey) fn._lastByKey = new Map<string, number>();
+  const lastAt = fn._lastByKey.get(key) || 0;
+  if (Date.now() - lastAt < 10000) return;
+  fn._lastByKey.set(key, Date.now());
+
+  const prio = /keep|tuck|hinge|lower|core|straight/.test(key);
+  speakIfAllowed(cue, { priority: prio, category: prio ? "error" : "info" });
+}
+
+function buildCardioFeedback(name: string) {
+  const n = (name || "").toLowerCase();
+  if (n.includes("walk") || n.includes("jog") || n.includes("run"))
+    return "Maintain a brisk pace, relaxed shoulders, steady breathing.";
+  if (n.includes("bike") || n.includes("cycle"))
+    return "Smooth cadence, light grip on bars, steady breathing.";
+  if (n.includes("row"))
+    return "Drive with legs, upright torso, fluid strokes, breathe steadily.";
+  if (n.includes("zone"))
+    return "Keep conversational pace in Zone 2, breathe through the nose if possible.";
+  return "Steady cadence and breathing. Keep posture tall and relaxed.";
+}
+
+// Advance controls for day-based flow
+function DayAdvanceControls(props: {
+  exercise: string;
+  reps: number;
+  score: number;
+  dayItems: any[];
+  currentIndex: number;
+  repsBaseline: number;
+  currentSetReps: number;
+  setDayItems: (items: any[]) => void;
+  setCurrentIndex: (i: number) => void;
+  setRepsBaseline: (n: number) => void;
+  setExercise: (name: string) => void;
+  setReps: (n: number) => void;
+  setScore: (n: number) => void;
+  userId?: string;
+  persistSession: (partial: any) => void;
+  onProgressChange?: (items: any[]) => void;
+  onFinish: () => void;
+  speakIfAllowed: (text: string, opts?: SpeakOptions) => void;
+}) {
+  const {
+    exercise,
+    reps,
+    score,
+    dayItems,
+    currentIndex,
+    repsBaseline,
+    currentSetReps,
+    setDayItems,
+    setCurrentIndex,
+    setRepsBaseline,
+    setExercise,
+    setReps,
+    setScore,
+    userId,
+    persistSession,
+    onProgressChange,
+    onFinish,
+    speakIfAllowed,
+  } = props;
+
   const current = dayItems[currentIndex];
   if (!current) return null;
   const manualMode = !!current.manual || !!current.isDuration;
-  const canComplete = manualMode
-    ? true
-    : currentSetReps >= (current.reps || 0);
+  const canComplete = manualMode ? true : currentSetReps >= (current.reps || 0);
 
   const handleCompleteSet = () => {
     const updated = [...dayItems];
@@ -2325,14 +2209,13 @@ function DayAdvanceControls({
     setRepsBaseline(reps);
     persistSession({ dayItems: updated, repsBaseline: reps });
     try {
-      speakIfAllowed(
-        `Set ${item.completedSets}/${item.sets || 1} complete`,
-        { priority: true, category: "info" }
-      );
+      speakIfAllowed(`Set ${item.completedSets}/${item.sets || 1} complete`, {
+        priority: true,
+        category: "info",
+      });
     } catch {}
     try {
-      if (typeof onProgressChange === "function")
-        onProgressChange(updated);
+      if (typeof onProgressChange === "function") onProgressChange(updated);
     } catch {}
   };
 
@@ -2366,7 +2249,7 @@ function DayAdvanceControls({
           onProgressChange(dayItems);
       } catch {}
     } else {
-      if (typeof onFinish === "function") onFinish();
+      onFinish();
     }
   };
 
@@ -2374,7 +2257,7 @@ function DayAdvanceControls({
   const setsTotal = current.sets || 1;
   const allSetsDone = setsDone >= setsTotal;
 
-  const autoRef = useRef<{ completedAt: number }>({ completedAt: 0 });
+  const autoRef = useRef({ completedAt: 0 });
 
   useEffect(() => {
     if (manualMode) return;
@@ -2388,7 +2271,8 @@ function DayAdvanceControls({
       } catch {}
     }, 600);
     return () => clearTimeout(t);
-  }, [canComplete, manualMode, allSetsDone]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canComplete, manualMode]);
 
   useEffect(() => {
     if (!allSetsDone) return;
@@ -2398,6 +2282,7 @@ function DayAdvanceControls({
       } catch {}
     }, 700);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [allSetsDone]);
 
   return (
@@ -2425,9 +2310,8 @@ function DayAdvanceControls({
   );
 }
 
-// Parse a freeform item string like "Push-ups 3x10" into { name, sets, reps }
 function parseExerciseItem(
-  raw: any,
+  raw: string,
   defaultSets = 1,
   defaultReps = 10
 ) {
@@ -2460,7 +2344,6 @@ function parseExerciseItem(
   return { name, sets, reps, ...base };
 }
 
-// Normalize plan/freeform names to library canonicals + manual flag for cardio/duration
 function normalizeExerciseName(name: string) {
   const n = String(name || "").trim();
   const lower = n.toLowerCase();
