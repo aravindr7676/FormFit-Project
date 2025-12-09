@@ -23,7 +23,8 @@ const activeSessions = new Map();
 const initializeSocket = (httpServer) => {
   const io = new Server(httpServer, {
     cors: {
-      origin: process.env.CLIENT_URL || "http://localhost:3000",
+      origin:[ process.env.CLIENT_URL || "http://localhost:3000",
+        "https://form-fit-topaz.vercel.app" ], 
       methods: ["GET", "POST"]
     }
   });
