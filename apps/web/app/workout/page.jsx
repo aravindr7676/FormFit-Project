@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import { Dumbbell, Play, Square, Camera, Sparkles, Activity, Volume2, VolumeX, CheckCircle2, ChevronRight, Maximize2, Minimize2 } from "lucide-react";
@@ -54,7 +54,7 @@ const EXERCISES = [
 // Persisted session storage key
 const SESSION_KEY = "workout_session_v1";
 
-export default function WorkoutPage() {
+function WorkoutPageInner() {
   const searchParams = useSearchParams();
   const { user, ready } = useAuth({ requireAuth: false });
   const todayIso = useMemo(() => toISODate(new Date()), []);
@@ -1678,6 +1678,14 @@ function feedbackTextSizeClass(size) {
     case 'lg':
     default: return 'text-2xl md:text-3xl lg:text-4xl';
   }
+}
+
+export default function WorkoutPage() {
+  return (
+    <Suspense fallback={null}>
+      <WorkoutPageInner />
+    </Suspense>
+  );
 }
 
 // Advance controls for day-based flow (sets/reps + continue)
