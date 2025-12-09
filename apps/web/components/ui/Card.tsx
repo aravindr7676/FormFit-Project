@@ -1,22 +1,4 @@
-"use client";
-
-import React from "react";
-
-type CardProps = {
-  title?: React.ReactNode;
-  subtitle?: React.ReactNode; // The ? makes this optional
-  className?: string;
-  children?: React.ReactNode;
-  footer?: React.ReactNode;   // The ? makes this optional
-};
-
-export default function Card({
-  title,
-  subtitle,
-  className = "",
-  children,
-  footer,
-}: CardProps) {
+export default function Card({ title, subtitle, className = "", children, footer }) {
   return (
     <div className={`card-glass p-5 ${className}`}>
       {(title || subtitle) && (
@@ -26,11 +8,7 @@ export default function Card({
         </div>
       )}
       {children}
-      {footer && (
-        <div className="mt-4 pt-3 border-t border-white/10">
-          {footer}
-        </div>
-      )}
+      {footer && <div className="mt-4 pt-3 border-t border-white/10">{footer}</div>}
     </div>
   );
 }
