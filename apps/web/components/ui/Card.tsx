@@ -4,10 +4,10 @@ import React from "react";
 
 type CardProps = {
   title?: React.ReactNode;
-  subtitle?: React.ReactNode;
+  subtitle?: React.ReactNode; // The ? makes this optional
   className?: string;
   children?: React.ReactNode;
-  footer?: React.ReactNode;
+  footer?: React.ReactNode;   // The ? makes this optional
 };
 
 export default function Card({
